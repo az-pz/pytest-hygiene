@@ -1,0 +1,46 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "pytest-hygiene"
+version = "0.1.0"
+description = "A cross-platform pytest plugin that audits test isolation and reports exactly what global state each test leaks."
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "az-pz" }]
+keywords = ["pytest", "testing", "isolation", "state", "leak"]
+dependencies = ["pytest>=7.0"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Framework :: Pytest",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Software Development :: Testing",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.0", "numpy"]
+
+[project.entry-points.pytest11]
+hygiene = "pytest_hygiene.plugin"
+
+[project.urls]
+Homepage = "https://github.com/az-pz/pytest-hygiene"
+Repository = "https://github.com/az-pz/pytest-hygiene"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/pytest_hygiene"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/pytest_hygiene", "tests", "README.md", "LICENSE"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
