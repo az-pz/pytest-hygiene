@@ -1,4 +1,3 @@
-<!-- Badge placeholders: wire these up once the repo is public on GitHub / PyPI. -->
 [![CI](https://github.com/az-pz/pytest-hygiene/actions/workflows/ci.yml/badge.svg)](https://github.com/az-pz/pytest-hygiene/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/pytest-hygiene.svg)](https://pypi.org/project/pytest-hygiene/)
 [![Python versions](https://img.shields.io/pypi/pyversions/pytest-hygiene.svg)](https://pypi.org/project/pytest-hygiene/)
