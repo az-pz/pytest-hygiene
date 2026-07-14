@@ -96,10 +96,13 @@ are shown; `warning`/`info` items appear with `--hygiene-verbose`.
 | `logging` | Root logger level changed, handlers added/removed, or `logging.disable()` level changed. | leak |
 | `threads` | Threads started during the test still alive at teardown. Non-daemon = leak; daemon = warning. | leak / warning |
 | `random` | Global RNG state consumed/reseeded (`random.getstate()`), a determinism smell. If `numpy` is already imported, `numpy.random` global state too. | warning |
+| `mock` | `unittest.mock` patches started with `.start()` (via `patch`, `patch.object`, or `patch.dict`) but never `.stop()`ed — they stay active for every later test. Inspected only if `unittest.mock` is already imported. | leak |
+| `signal` | Process `signal` handlers installed or changed and not restored (`signal.getsignal`). | leak |
 
-> `numpy` support is **strictly optional**: the `random` auditor only inspects numpy if it
-> is already present in `sys.modules`. It never imports numpy itself, so there is zero cost
-> if you don't use it.
+> Both `numpy` (for `random`) and `unittest.mock` (for `mock`) are inspected
+> **only when already imported**. Neither auditor imports the module itself, so
+> there is zero cost if your suite doesn't use it — and if mock was never
+> imported there can be no unstopped patch to find.
 
 ## Configuration
 
@@ -195,6 +198,14 @@ hygiene_allow = ["DATABASE_URL"]
 Every snapshot is a shallow copy of a dict/list (or a tuple of identities), so per-test
 overhead is minimal.
 
+## Running under `pytest-xdist`
+
+`pytest-hygiene` is xdist-aware. When you run distributed (`pytest -n auto`), each worker
+audits the tests it runs and ships any detected leaks back to the controller, which merges
+them into a single `test hygiene` summary — so you get the same report whether or not the
+suite is parallelised. `--hygiene-strict` failures propagate through xdist's normal report
+channel, so a leaking test still fails the run.
+
 ## Development
 
 ```bash
@@ -207,13 +218,21 @@ pytest -q
 The test suite dogfoods the plugin: it runs with `pytest-hygiene` active and asserts our
 own tests leak nothing.
 
-## Roadmap / deferred
+## Roadmap
 
-Ideas intentionally left for a future version:
+Recently shipped (previously deferred):
 
-- **`MockAuditor`** — detect `unittest.mock` patches that were started but never stopped.
-- **Signal-handler auditor** — flag changed `signal` handlers.
-- **`pytest-xdist` aggregation** — collate the summary across worker processes.
+- **`mock` auditor** — detects `unittest.mock` patches that were started but never stopped.
+- **`signal` auditor** — flags changed process signal handlers.
+- **`pytest-xdist` aggregation** — the `test hygiene` summary is collated across worker
+  processes.
+
+Still on the wish list:
+
+- **Scope-aware attribution** — stop attributing session/module/class-scoped fixture state
+  to the first test that triggers it (see the nuance above).
+- **Allowlisting `warnings` leaks** — they currently carry no single string subject, so
+  they can only be silenced by disabling the whole `warnings` aspect.
 
 ## License
 

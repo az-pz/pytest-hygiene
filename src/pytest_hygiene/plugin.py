@@ -13,6 +13,10 @@ Mechanism:
       *after* snapshot once teardown has fully finished, diff, record leaks, and
       -- under ``--hygiene-strict`` -- fail the test via its teardown report.
     * ``pytest_terminal_summary``: print the grouped ``test hygiene`` section.
+
+Under ``pytest-xdist`` each worker collects its own leaks and ships them to the
+controller (``pytest_sessionfinish`` -> ``config.workeroutput``); the controller
+merges them (``pytest_testnodedown``) before rendering the summary.
 """
 
 from __future__ import annotations
@@ -269,6 +273,59 @@ class HygienePlugin:
             active_names=self.active_names,
             unknown_names=self.unknown_names,
         )
+
+    # -- pytest-xdist aggregation ------------------------------------------ #
+    # Under xdist, tests run in worker subprocesses; each worker collects its
+    # own leaks but only the controller prints the terminal summary. We ship
+    # each worker's leaks back to the controller so the ``test hygiene`` section
+    # reflects the whole distributed run. (Strict-mode teardown failures already
+    # propagate through xdist's normal report channel, so they need no special
+    # handling here.)
+    def pytest_sessionfinish(self, session) -> None:
+        # Runs in every process. On an xdist worker, ``config.workeroutput`` is a
+        # dict xdist ships back to the controller once this hook returns; on the
+        # controller and in a non-xdist run it is absent, so this is a no-op.
+        workeroutput = getattr(session.config, "workeroutput", None)
+        if workeroutput is None:
+            return
+        workeroutput["hygiene_leaks"] = _serialize_leaks(self._leaks_by_test)
+
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_testnodedown(self, node, error) -> None:
+        # Runs only on the xdist controller, once per worker as it shuts down.
+        workeroutput = getattr(node, "workeroutput", None) or {}
+        data = workeroutput.get("hygiene_leaks")
+        if not data:
+            return
+        for nodeid, leaks in _deserialize_leaks(data):
+            self._leaks_by_test.setdefault(nodeid, []).extend(leaks)
+
+
+def _serialize_leaks(
+    leaks_by_test: "OrderedDict[str, List[Leak]]",
+) -> Dict[str, List[Dict[str, str]]]:
+    """Flatten collected leaks to plain data execnet can ship across processes.
+
+    Only ``aspect``/``message``/``severity`` survive the trip: those are all the
+    terminal summary needs, and a leak's ``detail`` may hold unpicklable objects
+    (module references, signal handlers). Allowlisting and strict-mode failing
+    already happened in the worker, so nothing downstream needs ``detail``.
+    """
+    return {
+        nodeid: [
+            {"aspect": leak.aspect, "message": leak.message, "severity": leak.severity}
+            for leak in leaks
+        ]
+        for nodeid, leaks in leaks_by_test.items()
+    }
+
+
+def _deserialize_leaks(data: Dict[str, List[Dict[str, str]]]):
+    """Rebuild :class:`Leak` objects from :func:`_serialize_leaks` output."""
+    for nodeid, leak_dicts in data.items():
+        yield nodeid, [
+            Leak(d["aspect"], d["message"], d["severity"]) for d in leak_dicts
+        ]
 
 
 def _strict_longrepr(nodeid: str, leaks: Sequence[Leak]) -> str:

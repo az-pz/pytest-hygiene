@@ -8,7 +8,9 @@ from .base import Auditor, Leak
 from .cwd import CwdAuditor
 from .env import EnvVarsAuditor
 from .logging_state import LoggingAuditor
+from .mock_patches import MockPatchAuditor
 from .random_state import RandomStateAuditor
+from .signal_handlers import SignalHandlersAuditor
 from .sysmodules import SysModulesAuditor
 from .syspath import SysPathAuditor
 from .threads import ThreadsAuditor
@@ -25,6 +27,8 @@ ALL_AUDITORS: Dict[str, Type[Auditor]] = {
     LoggingAuditor.name: LoggingAuditor,
     ThreadsAuditor.name: ThreadsAuditor,
     RandomStateAuditor.name: RandomStateAuditor,
+    MockPatchAuditor.name: MockPatchAuditor,
+    SignalHandlersAuditor.name: SignalHandlersAuditor,
 }
 
 __all__ = [
@@ -41,6 +45,8 @@ __all__ = [
     "LoggingAuditor",
     "ThreadsAuditor",
     "RandomStateAuditor",
+    "MockPatchAuditor",
+    "SignalHandlersAuditor",
 ]
 
 

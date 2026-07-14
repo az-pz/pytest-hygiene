@@ -5,6 +5,9 @@ leaks (env vars, cwd, threads) cannot contaminate this outer test process. The
 plugin auto-loads in the subprocess through its ``pytest11`` entry point.
 """
 
+import pytest
+
+
 def test_env_leak_is_summarised(pytester):
     pytester.makepyfile(
         """
@@ -192,3 +195,57 @@ def test_default_run_is_quiet_when_clean(pytester):
     result.assert_outcomes(passed=1)
     # Quiet by default: no hygiene section for a clean suite.
     assert "test hygiene" not in result.stdout.str()
+
+
+def test_mock_leak_is_summarised(pytester):
+    # A patch started but never stopped stays active into teardown. The target
+    # lives on the test module so nothing pytest relies on is actually mocked.
+    pytester.makepyfile(
+        """
+        from unittest import mock
+
+        def leaky_target():
+            return 1
+
+        def test_leaks_patch():
+            mock.patch(__name__ + ".leaky_target", return_value=2).start()
+        """
+    )
+    result = pytester.runpytest_subprocess()
+    result.assert_outcomes(passed=1)
+    result.stdout.fnmatch_lines(["*test hygiene*"])
+    result.stdout.fnmatch_lines(["*patch not stopped*"])
+    result.stdout.fnmatch_lines(["*leaky_target*"])
+
+
+def test_signal_leak_is_summarised(pytester):
+    pytester.makepyfile(
+        """
+        import signal
+
+        def test_leaks_signal():
+            signal.signal(signal.SIGINT, signal.SIG_IGN)
+        """
+    )
+    result = pytester.runpytest_subprocess()
+    result.assert_outcomes(passed=1)
+    result.stdout.fnmatch_lines(["*test hygiene*"])
+    result.stdout.fnmatch_lines(["*SIGINT*"])
+
+
+def test_xdist_aggregates_worker_leaks(pytester):
+    # Under xdist the leak happens in a worker subprocess; without aggregation
+    # the controller's summary would be empty. Skipped if xdist is unavailable.
+    pytest.importorskip("xdist")
+    pytester.makepyfile(
+        """
+        import os
+
+        def test_leaks_env_on_worker():
+            os.environ["HYG_XDIST_ENV"] = "1"
+        """
+    )
+    result = pytester.runpytest_subprocess("-n", "1")
+    result.assert_outcomes(passed=1)
+    result.stdout.fnmatch_lines(["*test hygiene*"])
+    result.stdout.fnmatch_lines(["*HYG_XDIST_ENV*"])
