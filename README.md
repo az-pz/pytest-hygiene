@@ -208,34 +208,6 @@ pytest -q
 The test suite dogfoods the plugin: it runs with `pytest-hygiene` active and asserts our
 own tests leak nothing.
 
-## Releasing
-
-Releases publish to PyPI automatically via the [`release.yml`](.github/workflows/release.yml)
-workflow using [PyPI Trusted Publishing](https://docs.pypi.org/trusted-publishers/) (OIDC) —
-no API tokens are stored.
-
-**One-time setup** — on PyPI, go to *Account → Publishing → Add a pending publisher* and register:
-
-| Field | Value |
-| --- | --- |
-| Owner | `az-pz` |
-| Repository | `pytest-hygiene` |
-| Workflow name | `release.yml` |
-| Environment | `pypi` |
-
-**To cut a release:**
-
-1. Bump `version` in `pyproject.toml` (e.g. `0.1.0` → `0.2.0`).
-2. Commit, then tag and push:
-   ```bash
-   git tag v0.2.0
-   git push origin v0.2.0
-   ```
-3. The workflow runs the test suite, builds the sdist + wheel, verifies the tag matches the
-   package version, and publishes to `https://pypi.org/project/pytest-hygiene/`.
-
-PyPI versions are immutable — each release needs a unique, higher version number.
-
 ## Roadmap / deferred
 
 Ideas intentionally left for a future version:
