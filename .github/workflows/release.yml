@@ -1,0 +1,85 @@
+name: Release
+
+# Publishes pytest-hygiene to PyPI via PyPI Trusted Publishing (OIDC) whenever a
+# version tag like v0.1.0 is pushed. No API tokens are stored: the `publish` job
+# mints a short-lived OIDC token that PyPI trusts.
+#
+# One-time setup on PyPI (Account -> Publishing -> Add a pending publisher):
+#   Owner:          az-pz
+#   Repository:     pytest-hygiene
+#   Workflow name:  release.yml
+#   Environment:    pypi
+# The environment name below must match the trusted-publisher configuration.
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and build distribution
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install (editable, with dev extras)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .[dev]
+
+      - name: Run tests
+        run: pytest -q
+
+      - name: Build sdist and wheel
+        run: |
+          python -m pip install --upgrade build twine
+          python -m build
+
+      - name: Check distribution metadata
+        run: python -m twine check dist/*
+
+      - name: Verify tag matches package version
+        if: github.event_name == 'push'
+        run: |
+          pkg_version="$(ls dist/*.tar.gz | sed -E 's|.*/pytest_hygiene-(.+)\.tar\.gz|\1|')"
+          tag_version="${GITHUB_REF_NAME#v}"
+          echo "tag=$tag_version package=$pkg_version"
+          if [ "$pkg_version" != "$tag_version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package version $pkg_version. Bump 'version' in pyproject.toml or retag."
+            exit 1
+          fi
+
+      - name: Upload built distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+  publish:
+    name: Publish to PyPI
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/project/pytest-hygiene/
+    permissions:
+      id-token: write  # required for PyPI Trusted Publishing (OIDC)
+    steps:
+      - name: Download built distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
