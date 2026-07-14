@@ -19,6 +19,8 @@ EXPECTED_NAMES = [
     "logging",
     "threads",
     "random",
+    "mock",
+    "signal",
 ]
 
 
